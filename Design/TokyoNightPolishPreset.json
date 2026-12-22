@@ -165,6 +165,9 @@
     "speedMultiplierRange": [0.94, 1.02],
     "decisionEveryTicks": 3,
     "blockedTicks": 125,
+    "speedControlDeadbandMps": 0.7,
+    "speedControlThrottlePerMps": 0.18,
+    "speedControlBrakePerMps": 0.25,
     "catchUpGapMeters": [40, 160],
     "catchUpMaxFraction": 0.025,
     "catchUpMinSteerClearance": 0.3
