@@ -1,0 +1,16 @@
+NIGHT 911 - SOURCE CREDITS
+==========================
+Car base model: "Porsche 911 turbo s 992 2021" by Joe Naaman
+Provider: BlenderKit - asset id 4d1260af-df3b-4d42-ba0b-0a077eed0aec
+License: BlenderKit Royalty Free (use in any project, including commercial;
+do not resell or share the asset file itself).
+Attribution: Porsche 911 turbo s 992 2021 by Joe Naaman, BlenderKit (BlenderKit Royalty Free).
+
+Scene notes
+-----------
+This is a GT3 RS-inspired styling study built on the original 992 Turbo S model.
+The base car geometry, interior, wheels, lamps and packed textures come from the
+BlenderKit asset. Changes: paint retuned to an Ice Grey Metallic-style finish, LED
+running lights toned down, licence plates hidden, and a simple carbon track wing
+(airfoil, endplates, uprights, base plates) added as separate geometry. Wing is an
+homage addition, not an OEM GT3 RS part.
