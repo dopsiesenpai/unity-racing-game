@@ -37186,6 +37186,7 @@ GameObject:
   - component: {fileID: 1891633864}
   - component: {fileID: 1891633866}
   - component: {fileID: 1891633867}
+  - component: {fileID: 1891633868}
   m_Layer: 0
   m_Name: Player Car
   m_TagString: Untagged
@@ -37299,6 +37300,35 @@ MonoBehaviour:
     smoke: {fileID: 1635984956}
     front: 0
   maxForwardKph: 170
+--- !u!114 &1891633868
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1891633861}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 64cf736778c048c88662dbcb7ce8ea4a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CarAudioController
+  mixer: {fileID: 24100000, guid: 68af3fb0c67e4dd8a8e32ffd7f31e392, type: 2}
+  idle: {fileID: 8300000, guid: cc40bdc7886944bcab7f5a2c52562ad0, type: 3}
+  pull: {fileID: 8300000, guid: f8a8217d12fd4bec8ac27af194a5bced, type: 3}
+  redline: {fileID: 8300000, guid: 827a8f58c2d64df08b7a1e9b28137c6c, type: 3}
+  screech: {fileID: 8300000, guid: 84efd622b59b4150b5b3a4b4bcf958a0, type: 3}
+  asphalt: {fileID: 8300000, guid: 3301930012cd46a9ae50ef97879f6ce2, type: 3}
+  gravel: {fileID: 8300000, guid: 7d6d2c371eeb4c3da38a1ee627256954, type: 3}
+  wet: {fileID: 8300000, guid: bf948f90712249b6a7fb6ed055af2064, type: 3}
+  curb: {fileID: 8300000, guid: d070277ea715408eb2f7381dc3f18bde, type: 3}
+  wind: {fileID: 8300000, guid: d226e440bcae4698898195f9147bad6b, type: 3}
+  jet: {fileID: 8300000, guid: 7b2f4a2abe064c3d923f5de35f68fd9e, type: 3}
+  scrape: {fileID: 8300000, guid: 92a641ae66c54fb58e472346c89af7a0, type: 3}
+  shift: {fileID: 8300000, guid: f6bbd5cf94894607be057d2184ff35d7, type: 3}
+  pop: {fileID: 8300000, guid: 66e0307ceb2345128be473fa44cfbe56, type: 3}
+  ignition: {fileID: 8300000, guid: f76e97e8765a48ccace4058912e70e91, type: 3}
+  crash: {fileID: 8300000, guid: 55c33537ce13482989db9b284993a550, type: 3}
+  landing: {fileID: 8300000, guid: ac8151a3fa5d430d9a0a08cda5207b86, type: 3}
 --- !u!114 &1891633867
 MonoBehaviour:
   m_ObjectHideFlags: 0

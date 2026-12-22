@@ -7,6 +7,8 @@ public sealed class TokyoRaceCamera : MonoBehaviour
     [SerializeField] private Transform target;
     [SerializeField] private Rigidbody body;
     private readonly RaycastHit[] hits = new RaycastHit[8];
+    [SerializeField] float highSpeedFov = 6, boostFov = 4, chaseLag = .13f;
+    private TokyoCarDynamics driver;
     private Camera cameraView;
     private Vector3 velocity;
     private int mode;
@@ -17,6 +19,7 @@ public sealed class TokyoRaceCamera : MonoBehaviour
 
     private void Awake()
     {
+        driver = body.GetComponent<TokyoCarDynamics>();
         cameraView = GetComponent<Camera>();
         previousTargetPosition = target.position;
     }
@@ -59,14 +62,15 @@ public sealed class TokyoRaceCamera : MonoBehaviour
         if (snap || (cameraTarget - transform.position).sqrMagnitude > 185)
             transform.position = cameraTarget;
         else
-            transform.position = Vector3.SmoothDamp(transform.position, cameraTarget, ref velocity, .085f);
+            transform.position = Vector3.SmoothDamp(transform.position, cameraTarget, ref velocity, chaseLag);
         look = target.position + Vector3.up * .85f + targetForward * 6f - transform.position;
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look),
             snap ? 1f : 1 - Mathf.Exp(-20f * Time.deltaTime));
         fov = high ? 58 : 53;
-        float speedFov = Mathf.InverseLerp(12f, 42f, speed) * 2f;
+        float speedFov = Mathf.InverseLerp(12f, 42f, speed) * highSpeedFov + (driver ? driver.Boost * boostFov : 0);
         cameraView.fieldOfView = Mathf.Lerp(cameraView.fieldOfView, fov + speedFov,
             snap ? 1f : 1 - Mathf.Exp(-4f * Time.deltaTime));
         snap = false;
     }
 }
+
