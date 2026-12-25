@@ -14,7 +14,6 @@ public sealed class TokyoRaceRoute : ScriptableObject
 
     public int Nearest(Vector3 position)
     {
-        position.y = 0;
         float best = float.PositiveInfinity;
         int nearest = 0;
         for (int index = 0; index < center.Length; index++)

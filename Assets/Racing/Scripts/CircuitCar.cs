@@ -9,6 +9,7 @@ public sealed class CircuitCar : MonoBehaviour
     [SerializeField, Min(1f)] private float brakeStrength = 26f;
     [SerializeField, Min(1f)] private float steeringRate = 86f;
 
+    [SerializeField] private TokyoRaceRoute recoveryRoute;
     private Rigidbody body;
     private Vector3 spawnPosition;
     private Quaternion spawnRotation;
@@ -45,8 +46,17 @@ public sealed class CircuitCar : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (resetRequested || body.position.y < -4f)
+        if (resetRequested || body.position.y < (recoveryRoute ? -35f : -4f))
         {
+            if (recoveryRoute)
+            {
+                var points = recoveryRoute.Center;
+                int nearest = recoveryRoute.Nearest(body.position);
+                Vector3 direction = points[(nearest + 2) % points.Length]
+                    - points[(nearest + points.Length - 2) % points.Length];
+                spawnPosition = points[nearest] + Vector3.up;
+                spawnRotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(direction, Vector3.up));
+            }
             body.position = spawnPosition;
             body.rotation = spawnRotation;
             body.linearVelocity = Vector3.zero;

@@ -44,6 +44,33 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/TokyoCitySectors/TokyoCitySector09.unity
     guid: 24d95a6635ac6dc448cb26bebb1ec0fb
+  - enabled: 1
+    path: Assets/Racing/RidgeBase/Grove1.unity
+    guid: 7dfa07b7f34d5b04b82324a7ac24f5b7
+  - enabled: 1
+    path: Assets/Racing/RidgeBase/Grove2.unity
+    guid: ad8dccddd1f5f6b4fb182458aaf96d1b
+  - enabled: 1
+    path: Assets/Racing/RidgeBase/Grove3.unity
+    guid: a5c8b42d85b797045882cb0f6fbfa374
+  - enabled: 1
+    path: Assets/Racing/RidgeBase/Grove4.unity
+    guid: d21516dd4ba469544ba4bed166edd913
+  - enabled: 1
+    path: Assets/Racing/RidgeBase/Grove5.unity
+    guid: 06390f9e487cd5c44adef830655a422b
+  - enabled: 1
+    path: Assets/Racing/RidgeBase/Grove6.unity
+    guid: 93e99fa75a50d574a98e2ab8456e8c28
+  - enabled: 1
+    path: Assets/Racing/RidgeBase/Grove7.unity
+    guid: 3e47c23aa56eb1b4583dbdb95c184618
+  - enabled: 1
+    path: Assets/Racing/RidgeBase/Grove8.unity
+    guid: aec30964ab29d304fb205746fbce0191
+  - enabled: 1
+    path: Assets/Racing/RidgeBase/Grove9.unity
+    guid: ffcbee55ffa151d49a5c3941595a4ef8
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

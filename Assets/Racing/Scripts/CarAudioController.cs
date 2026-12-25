@@ -6,6 +6,7 @@ public sealed class CarAudioController : MonoBehaviour
 {
     [Header("Mixer and seamless loops")]
     public AudioMixer mixer;
+    public string initialSnapshot = "Race";
     public AudioClip idle, pull, redline, screech, asphalt, gravel, wet, curb, wind, jet, scrape;
     [Header("One shots")]
     public AudioClip shift, pop, ignition, crash, landing;
@@ -17,6 +18,9 @@ public sealed class CarAudioController : MonoBehaviour
     public Vector2 enginePitch = new(.84f, 1.24f);
     public Vector2 cutoffHz = new(2500, 15500);
     public float shiftSeconds = .22f, popCooldown = .35f;
+    [Range(0,1)] public float liftLoadFrom = .65f, liftLoadTo = .2f, shiftRpmDip = .22f;
+    public Vector2 loadGain = new(.67f, 1f), distortion = new(.03f, .18f);
+    [Range(0,1)] public float boostCutoffMultiplier = .65f;
     [Header("Tires, wind and impacts")]
     public Vector2 slipDegrees = new(5, 29), tirePitch = new(.9f, 1.16f);
     [Range(0,.99f)] public float windStart = .5f;
@@ -35,6 +39,7 @@ public sealed class CarAudioController : MonoBehaviour
     AudioSource[] loops;
     AudioSource effects, boostShots;
     AudioLowPassFilter[] filters;
+    readonly AudioDistortionFilter[] driveFilters = new AudioDistortionFilter[3];
     readonly float[] roadWeights = new float[4];
     int gear, resetVersion;
     bool boosted, grounded, sampled;
@@ -60,6 +65,8 @@ public sealed class CarAudioController : MonoBehaviour
         }
         effects = Voice("Body and exhaust", "SFX and Impacts", .45f);
         boostShots = Voice("Ignition", "Boost and Wind", .28f);
+        for (int i = 0; i < driveFilters.Length; i++)
+            driveFilters[i] = loops[i].gameObject.AddComponent<AudioDistortionFilter>();
     }
 
     AudioSource Voice(string label, string bus, float spatial)
@@ -81,11 +88,24 @@ public sealed class CarAudioController : MonoBehaviour
 
     void OnEnable()
     {
+        if (mixer && !string.IsNullOrEmpty(initialSnapshot))
+        {
+            var snapshot = mixer.FindSnapshot(initialSnapshot);
+            if (snapshot) snapshot.TransitionTo(.05f);
+        }
         foreach (var voice in loops)
             if (voice.clip) { voice.volume = 0; voice.Play(); }
-        sampled = boosted = false;
+        ResetTelemetry();
+    }
+
+    void ResetTelemetry()
+    {
+        sampled = grounded = boosted = false;
         gear = 0;
         previousLoad = rpm = scrapeLevel = 0;
+        nextShift = nextPop = nextImpact = Time.time;
+        lastScrape = float.NegativeInfinity;
+        System.Array.Clear(roadWeights, 0, roadWeights.Length);
     }
 
     void OnDisable()
@@ -100,9 +120,9 @@ public sealed class CarAudioController : MonoBehaviour
         if (resetVersion != car.AudioResetVersion)
         {
             resetVersion = car.AudioResetVersion;
-            sampled = boosted = false;
-            gear = 0;
-            scrapeLevel = previousLoad = rpm = 0;
+            ResetTelemetry();
+            effects.Stop();
+            boostShots.Stop();
         }
         System.Array.Clear(roadWeights, 0, roadWeights.Length);
         int contacts = 0;
@@ -111,7 +131,7 @@ public sealed class CarAudioController : MonoBehaviour
             if (!wheel.GetGroundHit(out WheelHit hit)) continue;
             contacts++;
             var tag = hit.collider.GetComponentInParent<CarAudioSurface>();
-            roadWeights[tag ? (int)tag.surface : 0]++;
+            roadWeights[tag ? Mathf.Clamp((int)tag.surface, 0, 3) : 0]++;
         }
         bool touching = contacts > 0;
         if (touching && sampled && !grounded)
@@ -125,6 +145,8 @@ public sealed class CarAudioController : MonoBehaviour
 
     void LateUpdate()
     {
+        if (Time.timeScale <= 0f)
+            return;
         float dt = Time.deltaTime;
         float blend = 1 - Mathf.Exp(-dt / Mathf.Max(.005f, responseSeconds));
         float kph = Vector3.ProjectOnPlane(chassis.linearVelocity, Vector3.up).magnitude * 3.6f;
@@ -151,21 +173,21 @@ public sealed class CarAudioController : MonoBehaviour
             }
             revs = Mathf.Clamp01(kph / Mathf.Max(1, gearTopKph[gear]));
         }
-        if (previousLoad > .65f && load < .2f && rpm >= popRpm && Time.time >= nextPop)
+        if (previousLoad > liftLoadFrom && load < liftLoadTo && rpm >= popRpm && Time.time >= nextPop)
         {
             Shot(effects, pop, .18f);
             nextPop = Time.time + popCooldown;
         }
         previousLoad = load;
         float dip = Mathf.Clamp01((nextShift - Time.time) / Mathf.Max(.01f, shiftSeconds));
-        rpm = Mathf.Lerp(rpm, revs * (1 - .22f * dip), blend);
+        rpm = Mathf.Lerp(rpm, revs * (1 - shiftRpmDip * dip), blend);
         float peak = Mathf.Clamp(midPeak, .05f, .95f);
         float low = 1 - Mathf.InverseLerp(0, peak, rpm);
         float high = Mathf.InverseLerp(peak, 1, rpm);
-        float gain = engineGain * Mathf.Lerp(.67f, 1, load);
+        float gain = engineGain * Mathf.Lerp(loadGain.x, loadGain.y, load);
         float pitch = Mathf.Lerp(enginePitch.x, enginePitch.y, rpm);
         Mix(0, gain * Mathf.Sqrt(low), pitch, blend);
-        Mix(1, gain * Mathf.Sqrt(1-low-high), pitch, blend);
+        Mix(1, gain * Mathf.Sqrt(Mathf.Max(0, 1-low-high)), pitch, blend);
         Mix(2, gain * Mathf.Sqrt(high), pitch, blend);
         float physicalSlip = Mathf.Atan2(Mathf.Abs(Vector3.Dot(chassis.linearVelocity, transform.right)),
             Mathf.Max(.1f, Mathf.Abs(Vector3.Dot(chassis.linearVelocity, transform.forward)))) * Mathf.Rad2Deg;
@@ -182,9 +204,12 @@ public sealed class CarAudioController : MonoBehaviour
         {
             float cutoff = i < 3 ? Mathf.Lerp(cutoffHz.x, cutoffHz.y, load) :
                 i == 8 ? Mathf.Lerp(1400, 9500, rush) : 18000;
-            if (boost && i != 9) cutoff *= .65f;
+            if (boost && i != 9) cutoff *= boostCutoffMultiplier;
             filters[i].cutoffFrequency = Mathf.Lerp(filters[i].cutoffFrequency, cutoff, blend);
         }
+        foreach (var filter in driveFilters)
+            filter.distortionLevel = Mathf.Lerp(filter.distortionLevel,
+                Mathf.Clamp01(Mathf.Lerp(distortion.x, distortion.y, load)), blend);
     }
 
     void Mix(int i, float gain, float pitch, float blend)
@@ -195,7 +220,8 @@ public sealed class CarAudioController : MonoBehaviour
 
     static void Shot(AudioSource source, AudioClip clip, float gain)
     {
-        if (clip && gain > .001f) source.PlayOneShot(clip, Mathf.Clamp01(gain));
+        if (clip && gain > .001f && !source.isPlaying)
+            source.PlayOneShot(clip, Mathf.Clamp01(gain));
     }
 
     void OnCollisionEnter(Collision hit) => Contact(hit);

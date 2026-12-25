@@ -20,6 +20,8 @@ public sealed class TokyoCityStreaming : MonoBehaviour
 
     private void Start()
     {
+        if (gameObject.scene.name == "R33Ridge")
+            gameObject.AddComponent<RidgeForest>();
         nextUpdate = Time.unscaledTime + .45f;
         stationarySince = Time.unscaledTime;
     }
