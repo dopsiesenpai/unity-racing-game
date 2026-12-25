@@ -68,29 +68,29 @@ public sealed class R33Lamps
                 Halo(car.transform,rearGlow,new Vector3(side*.662f,.788f,-2.36f),Vector2.one*.69f,false);
             }
         }
+        foreach (var l in car.GetComponentsInChildren<Light>())
+        {
+            if (l.name.EndsWith("low beam"))
+            {
+                float side = Mathf.Sign(l.transform.localPosition.x);
+                l.transform.localPosition = ageraRings
+                    ? new Vector3(side*.715f,.58f,1.99f)
+                    : new Vector3(side*.57f,.7f,2.39f);
+                l.transform.localRotation = Quaternion.Euler(4.5f,side*2,0);
+                l.color = new Color(.82f,.91f,1);
+                l.spotAngle = 59;
+                l.innerSpotAngle = 25;
+                l.intensity = 285;
+                l.enabled = true;
+            }
+            else if (!car.ai && l.name == "Moon bounce")
+            {
+                l.transform.localPosition = new Vector3(-.9f,2.7f,-1.6f);
+                l.intensity = 6;
+            }
+        }
         if (!car.ai)
         {
-            foreach (var l in car.GetComponentsInChildren<Light>())
-            {
-                if (l.name.EndsWith("low beam"))
-                {
-                    float side = Mathf.Sign(l.transform.localPosition.x);
-                    l.transform.localPosition = ageraRings
-                        ? new Vector3(side*.715f,.58f,1.99f)
-                        : new Vector3(side*.57f,.7f,2.39f);
-                    l.transform.localRotation = Quaternion.Euler(4.5f,side*2,0);
-                    l.color = new Color(.82f,.91f,1);
-                    l.spotAngle = 59;
-                    l.innerSpotAngle = 25;
-                    l.intensity = 285;
-                    l.enabled = true;
-                }
-                else if (l.name == "Moon bounce")
-                {
-                    l.transform.localPosition = new Vector3(-.9f,2.7f,-1.6f);
-                    l.intensity = 6;
-                }
-            }
             if (!ageraRings)
             {
                 spill = new GameObject("Rear lamp wash").AddComponent<Light>();

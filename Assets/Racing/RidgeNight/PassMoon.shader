@@ -1,6 +1,10 @@
 Shader "Ridge/Pine moon"
 {
- Properties { _MainTex ("Night panorama", 2D) = "black" {} }
+ Properties
+ {
+   _MainTex ("Night panorama", 2D) = "black" {}
+   _RidgeMoonDirection ("Moon direction", Vector) = (-0.9377, 0.2756, 0.2165, 0)
+ }
  SubShader
  {
   Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" }
@@ -49,7 +53,7 @@ Shader "Ridge/Pine moon"
        float3 d=normalize(i.ray);
        float2 uv=float2(.5-atan2(d.z,d.x)/TWO_PI,.5+asin(clamp(d.y,-1,1))/PI);
        float3 sky=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,uv).rgb;
-       float3 moon = normalize(_RidgeMoonDirection.xyz + float3(0,.00001,0));
+       float3 moon = normalize(_RidgeMoonDirection.xyz);
        float3 right = normalize(cross(float3(0,1,0),moon) + float3(.00001,0,0));
        float3 up = cross(moon,right);
        float2 q = float2(dot(d,right),dot(d,up))/.049;

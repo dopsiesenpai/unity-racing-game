@@ -5,10 +5,36 @@ using static UnityEngine.Mathf;
 [RequireComponent(typeof(Rigidbody))]
 public class R33Drive : MonoBehaviour
 {
-    public TokyoRaceRoute route;
+    public RaceRoute route;
+    [SerializeField] private bool menuDisplay;
     [System.NonSerialized]public bool ai;
     [System.NonSerialized]public Material rivalPaint;
-    public void AIInput(float steering,float gas){axis=steering;throttle=gas;}
+    public void AIInput(float steering,float gas)
+    {
+        if (startHeld) return;
+        axis = steering;
+        throttle = gas;
+    }
+
+    bool startHeld;
+    RigidbodyConstraints preStartConstraints;
+
+    internal void SetStartHold(bool hold)
+    {
+        if (startHeld == hold) return;
+        startHeld = hold;
+        if (hold)
+        {
+            preStartConstraints = rb.constraints;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.constraints |= RigidbodyConstraints.FreezePositionX | RigidbodyConstraints.FreezePositionZ |
+                RigidbodyConstraints.FreezeRotationY;
+            axis = throttle = boostInput = 0f;
+            hand = reset = false;
+        }
+        else rb.constraints = preStartConstraints;
+    }
     public Transform[] hubs, spins;
     public Material brakeLens, headlights;
     public AudioClip idle,pull,redline,wind,asphalt,gravel,screech,jet,shift,pop,ignition,crash,landing,scrape;
@@ -40,6 +66,8 @@ public class R33Drive : MonoBehaviour
     bool[] contact=new bool[4];
     float steer,axis,cut,rollTime,air,hitDelay,skid,boostInput,slideTime;
     bool hand,reset;
+    private SimpleCarAutopilot autopilot;
+    internal bool OnAutopilot => autopilot && autopilot.enabled;
     AudioSource[] loop;
     AudioSource shots;
     TrailRenderer[] rubber=new TrailRenderer[4];
@@ -48,13 +76,20 @@ public class R33Drive : MonoBehaviour
     readonly float[] wheelRate = new float[4];
     R33Sidewalls sidewalls;
     public Material trailMat,smokeMat;
-    public void Respawn(int i)
+    public void Respawn(int i, float segmentFraction = 0, float lateralOffset = 0f)
     {
         var p=route.Center;
-        rb.position=p[i]+Vector3.up*.25f;
-        rb.rotation=Quaternion.LookRotation(p[(i+1)%p.Length]-p[i]);
+        var heading = Quaternion.LookRotation(p[(i+1)%p.Length] - p[i]);
+        Vector3 position = Vector3.Lerp(p[i], p[(i+1)%p.Length], segmentFraction) + Vector3.up * .25f +
+            heading * Vector3.right * lateralOffset;
+        rb.position = position;
+        rb.rotation = heading;
+        if (lateralOffset != 0f) transform.SetPositionAndRotation(position, heading);
         rb.linearVelocity=rb.angularVelocity=Vector3.zero;
         drift=steer=slideTime=rollTime=0; gear=0;
+        reset = false;
+        axis = throttle = boostInput = 0f;
+        hand = false;
         for(int j=0;j<4;j++){rubber[j].Clear();wheelRate[j]=0;}
     }
     public float DashSpeed => speed * (260f / 180f);
@@ -98,6 +133,7 @@ public class R33Drive : MonoBehaviour
 
     void Awake()
     {
+        if (menuDisplay) return;
         PlaceBumps();
         steeringWheel = transform.Find("Agera Steering");
         if (steeringWheel)
@@ -106,6 +142,7 @@ public class R33Drive : MonoBehaviour
         }
         visualBody = transform.Find("Agera Body");
         if (visualBody) bodyRest = visualBody.localPosition;
+        TryGetComponent(out autopilot);
         rb=GetComponent<Rigidbody>();rb.centerOfMass=massCenter;rb.maxAngularVelocity=5;
         for(int i=0;i<4;i++){
             mounts[i]=transform.InverseTransformPoint(hubs[i].position);
@@ -119,6 +156,7 @@ public class R33Drive : MonoBehaviour
             var col=ps.colorOverLifetime;col.enabled=true;var grad=new Gradient();grad.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},new[]{new GradientAlphaKey(1,0),new GradientAlphaKey(0,1)});col.color=grad;
             ps.GetComponent<ParticleSystemRenderer>().sharedMaterial=smokeMat;ps.Play();
         }
+        if (ai) return;
         var clips=new[]{idle,pull,redline,wind,asphalt,gravel,screech,jet,scrape};
         loop=new AudioSource[clips.Length];
         for(int i=0;i<clips.Length;i++){
@@ -126,31 +164,41 @@ public class R33Drive : MonoBehaviour
         }
         shots=gameObject.AddComponent<AudioSource>();Play(ignition,.38f);
     }
-    void Play(AudioClip clip,float gain){if(!ai&&clip)shots.PlayOneShot(clip,gain);}
+    void Play(AudioClip clip,float gain){if(!ai&&clip&&shots)shots.PlayOneShot(clip,gain);}
     void Update(){
         if(ai)return;
         var k=Keyboard.current;var pad=Gamepad.current;
         float x=0,y=0;hand=false;boostInput=0;
-        if(k!=null){
+        if(!startHeld && !OnAutopilot && k!=null){
             x=(k.dKey.isPressed||k.rightArrowKey.isPressed?1:0)-(k.aKey.isPressed||k.leftArrowKey.isPressed?1:0);
             y=(k.wKey.isPressed||k.upArrowKey.isPressed?1:0)-(k.sKey.isPressed||k.downArrowKey.isPressed?1:0);
             hand=k.spaceKey.isPressed;reset|=k.rKey.wasPressedThisFrame;boostInput=k.leftShiftKey.isPressed?1:0;
         }
-        if(pad!=null){
+        if(!startHeld && !OnAutopilot && pad!=null){
             if(x==0)x=pad.leftStick.x.ReadValue();if(y==0)y=pad.rightTrigger.ReadValue()-pad.leftTrigger.ReadValue();
             hand|=pad.buttonSouth.isPressed;reset|=pad.selectButton.wasPressedThisFrame;if(pad.buttonWest.isPressed)boostInput=1;
         }
-        if(throttle>.7f&&y<=0&&rpm>5000)Play(pop,.17f);
-        throttle=y;axis=x;impact=MoveTowards(impact,0,Time.deltaTime*3);
+        if(!OnAutopilot){
+            if(throttle>.7f&&y<=0&&rpm>5000)Play(pop,.17f);
+            throttle=y;axis=x;
+        }
+        impact=MoveTowards(impact,0,Time.deltaTime*3);
         float f=rpm/redlineRPM,v=speed/topKph;
         void Mix(int i,float gain,float pitch){var a=loop[i];a.volume=Lerp(a.volume,Clamp01(gain),Time.deltaTime*12);a.pitch=pitch;}
-        Mix(0,.32f*Clamp01(1-f*3),.9f+f);Mix(1,(.14f+.26f*Abs(y))*Clamp01(f*4),.6f+f*.87f);
+        Mix(0,.32f*Clamp01(1-f*3),.9f+f);Mix(1,(.14f+.26f*Abs(throttle))*Clamp01(f*4),.6f+f*.87f);
         Mix(2,Max(0,f-.67f),.65f+f*.52f);Mix(3,v*v*.52f,.8f+v*.55f);
         Mix(4,grounded>0&&!offroad?v*.23f:0,1);Mix(5,offroad?v*.42f:0,1);Mix(6,skid*.29f,.92f+v*.25f);
         Mix(7,boosting?.42f:0,1);loop[8].volume=MoveTowards(loop[8].volume,0,Time.deltaTime*2);
 
     }
     void FixedUpdate(){
+        if (OnAutopilot)
+        {
+            autopilot.GetControls(out axis, out float cruiseThrottle);
+            throttle = cruiseThrottle;
+            hand = reset = false;
+            boostInput = 0;
+        }
         float dt=Time.fixedDeltaTime;
         Vector3 up=transform.up,forward=transform.forward,v=rb.linearVelocity;
         float vz=Vector3.Dot(forward,v),vx=Vector3.Dot(transform.right,v);
@@ -174,10 +222,6 @@ public class R33Drive : MonoBehaviour
         }
         float ratio=ratios[gear];
         rpm=Clamp(Max(925+Abs(throttle)*2100,engineRpm*ratio),900,redlineRPM);
-        boosting=boostInput>0&&charge>.005f&&throttle>0&&!brakingNow&&grounded>0;
-        charge=Clamp01(charge+dt*(boosting?-.25f:drift*Clamp01(Abs(slip)/15)*.25f+(air>.16f?.08f:0)));
-        float thrust=torque.Evaluate(rpm)*power*ratio*finalDrive*.9f/radius*throttle*(cut>0?.24f:1)+(boosting?boostForce:0);
-        thrust*=Clamp01(((throttle<0?38:topKph+(boosting?36:0))-speed)/12);
         grounded=0;offroad=false;
         for(int i=0;i<4;i++){
             var mount=mounts[i];mount.y=radius+travel+rideHeight;
@@ -199,6 +243,9 @@ public class R33Drive : MonoBehaviour
             rb.AddTorque(up*Clamp(assist,-6,6)*Clamp01(speed/25),ForceMode.Acceleration);
             rb.AddForce(-up*downforce*v.sqrMagnitude);
         }
+        UpdateBoost(vz, vx, dt);
+        float thrust=torque.Evaluate(rpm)*power*ratio*finalDrive*.9f/radius*throttle*(cut>0?.24f:1)+(boosting?boostForce:0);
+        thrust*=Clamp01(((throttle<0?38:topKph+(boosting?36:0))-speed)/12);
         rb.AddForce(-v*v.magnitude*drag);
         skid=0;
         for(int i=0;i<4;i++){
@@ -237,6 +284,16 @@ public class R33Drive : MonoBehaviour
             t.emitting=amount>.27f;em.rateOverTime=amount*47;
         }
     }
+    private void UpdateBoost(float forwardSpeed, float sidewaysSpeed, float deltaTime)
+    {
+        boosting = boostInput > 0f && charge > .005f && throttle > 0f && !brakingNow && grounded > 0;
+        // Use actual sideways motion so a powerslide can earn boost without the handbrake.
+        bool sliding = grounded >= 2 && transform.up.y > .5f && forwardSpeed >= 6f &&
+            Abs(sidewaysSpeed) >= 1.1f && Abs(slip) >= 7f;
+        float refill = sliding ? Lerp(.20f, .46f, InverseLerp(7f, 26f, Abs(slip))) : air > .16f ? .08f : 0f;
+        charge = Clamp01(charge + deltaTime * (boosting ? -.25f : refill));
+    }
+
     void LateUpdate(){
         if (visualBody)
         {
@@ -264,7 +321,7 @@ public class R33Drive : MonoBehaviour
         float n=Abs(Vector3.Dot(c.relativeVelocity,c.GetContact(0).normal));
         if(n>2&&Time.time>hitDelay){impact=Clamp01(n/13);Play(crash,impact*.7f);hitDelay=Time.time+.25f;}
     }
-    void OnCollisionStay(Collision c){if(speed>25&&Abs(c.GetContact(0).normal.y)<.45f)loop[8].volume=.25f;}
+    void OnCollisionStay(Collision c){if(!ai&&loop!=null&&speed>25&&Abs(c.GetContact(0).normal.y)<.45f)loop[8].volume=.25f;}
     void OnDestroy(){lamps?.Dispose();sidewalls?.Dispose();if(rivalPaint)Destroy(rivalPaint);}
 }
 

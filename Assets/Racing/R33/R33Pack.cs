@@ -2,79 +2,175 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using static UnityEngine.Mathf;
 
-// Optional three-car sprint. Rivals share the player's chassis and tire solver.
+// The rival uses the same chassis and tire solver as the player.
+[DefaultExecutionOrder(100)]
 [RequireComponent(typeof(R33Race))]
-public class R33Pack:MonoBehaviour{
- public bool opponents;
- public GameObject rivalPrefab;
- R33Race race;
- R33Drive[] grid=new R33Drive[4];
- int[] last=new int[4],score=new int[4];
- float[] stuck=new float[4];
- int place=1;
- bool running;
- void Start(){race=GetComponent<R33Race>();grid[0]=race.car;if(opponents)Spawn();}
- void Spawn(){
-  for(int j=1;j<=3;j++){
-   var clone=Instantiate(rivalPrefab);clone.name="Rival "+j;
-   foreach(var source in clone.GetComponents<AudioSource>())source.enabled=false;
-   var driver=grid[j]=clone.GetComponent<R33Drive>();driver.ai=true;
-   foreach(var light in clone.GetComponentsInChildren<Light>())light.enabled=false;
-   driver.rivalPaint=null;
-   var garage=clone.GetComponent<R33Garage>();if(garage)garage.enabled=false;
-   var color=new[]{Color.white,new Color(.95f,.26f,.1f),new Color(.12f,.51f,.9f),new Color(.86f,.83f,.78f)}[j];
-   Material m=null;
-   foreach(var r in clone.GetComponentsInChildren<MeshRenderer>()){
-    if(!r.sharedMaterial || !(r.sharedMaterial.name.StartsWith("MidnightPearl") || r.sharedMaterial.name.StartsWith("CarPaint_Body")))continue;
-    if(!m){m=new Material(r.sharedMaterial);m.color=color;m.SetColor("_EmissionColor",color.linear*.18f);}
-    r.sharedMaterial=m;driver.rivalPaint=m;
-   }
-   driver.power=.88f+.045f*j;
-  }
-  ResetGrid();
- }
- void ResetGrid(){
-  running=false;place=4;
-  for(int j=0;j<=3;j++){
-   var c=grid[j];int i=j==0?0:j<3?2:4;
-   c.Respawn(i);c.rb.position+=c.rb.rotation*Vector3.right*(j==1?-2.15f:j==2?2.15f:0);
-   last[j]=score[j]=i;stuck[j]=0;
-  }
- }
- void Update(){
-  var k=Keyboard.current;
-  if(k!=null&&k.oKey.wasPressedThisFrame&&race.clockSeconds<.1f&&grid[0].speed<4){
-   opponents=!opponents;
-   if(opponents)Spawn();else for(int j=1;j<=3;j++)Destroy(grid[j].gameObject);
-  }
-  if(!opponents||race.complete)return;
-  if(k!=null&&k.enterKey.wasPressedThisFrame)ResetGrid();
-  if(grid[0].throttle>.1f)running=true;
-  int n=race.car.route.Center.Length;place=1;
-  for(int j=0;j<4;j++){
-   var c=grid[j];var p=c.route.Center;int i=c.route.Nearest(c.transform.position);
-   int delta=i-last[j];if(delta>n/2)delta-=n;if(delta< -n/2)delta+=n;
-   score[j]+=delta;last[j]=i;
-   if(j==0)continue;
-   if(score[j]>score[0])place++;
-   if(!running||race.complete){c.AIInput(0,c.speed>5?-1:0);continue;}
-   float v=c.speed/3.6f;
-   int a=(i+Clamp(RoundToInt(1.6f+v*.076f),2,8))%n;
-   Vector3 f=(p[(a+1)%n]-p[a]).normalized,right=Vector3.Cross(Vector3.up,f).normalized;
-   float lane=(j-2)*1.62f;
-   float target=Min(52,race.LimitAt((i+2)%n)*(.81f+j*.04f));
-   foreach(var other in grid){
-    if(other==c)continue;
-    Vector3 d=c.transform.InverseTransformPoint(other.transform.position);
-    if(d.z>0&&d.z<24&&Abs(d.x)<2.15f){
-     lane=d.x>=0?-2.6f:2.6f;if(d.z<9)target=Min(target,other.speed/3.6f*.85f);
+public class R33Pack : MonoBehaviour
+{
+    public bool opponents;
+    public GameObject rivalPrefab;
+
+    private static readonly Color[] RivalColors = {
+        new(1f, .26f, .08f), new(.07f, .72f, .86f), new(.62f, .85f, .08f), new(.74f, .17f, .89f)
+    };
+
+    private R33Race race;
+    private R33Drive rival;
+    private int playerLast, rivalLast, gap;
+    private float stuck;
+    private float speedMultiplier = 1f, corneringMultiplier = 1f, throttleMultiplier = 1f;
+    public int Place => gap > 0 ? 2 : 1;
+    internal R33Drive Rival => opponents ? rival : null;
+
+    internal float RivalGapMeters
+    {
+        get
+        {
+            int samples = race.car.route.Center.Length;
+            int lapOffset = (gap - (rivalLast - playerLast)) / samples;
+            return race.CourseDistance(rival.transform.position, rivalLast) -
+                race.CourseDistance(race.car.transform.position, playerLast) + lapOffset * race.CourseLength;
+        }
     }
-   }
-   Vector3 local=c.transform.InverseTransformPoint(p[a]+right*lane);
-   float steer=Clamp(Atan2(local.x,local.z)*Rad2Deg/(30/(1+c.speed*c.speed*.000164f)),-1,1);
-   c.AIInput(steer,Clamp((target-v)*.52f,-1,1));
-   stuck[j]=v<1||local.z<0?stuck[j]+Time.deltaTime:0;
-   if(stuck[j]>3){c.Respawn(i);stuck[j]=0;}
-  }
- }
+
+    private void Start()
+    {
+        race = GetComponent<R33Race>();
+        if (GameConfig.HasMenuSelection)
+        {
+            opponents = GameConfig.SelectedMode == RaceMode.VsAI;
+            (speedMultiplier, corneringMultiplier, throttleMultiplier) = GameConfig.SelectedDifficulty switch {
+                AIDifficulty.Easy => (.78f, .85f, .74f),
+                AIDifficulty.Hard => (1.12f, 1.12f, 1.24f),
+                _ => (1f, 1f, 1f)
+            };
+        }
+        if (opponents) Spawn();
+    }
+
+    private void Spawn()
+    {
+        // Configure AI before Awake so the rival does not initialize player audio.
+        var staging = new GameObject("Rival staging");
+        staging.SetActive(false);
+        var clone = Instantiate(rivalPrefab, staging.transform);
+        clone.name = "Rival";
+        rival = clone.GetComponent<R33Drive>();
+        rival.ai = true;
+        rival.route = race.car.route;
+        if (clone.TryGetComponent<R33Garage>(out var garage)) garage.enabled = false;
+        foreach (var source in clone.GetComponents<AudioSource>()) source.enabled = false;
+        foreach (var light in clone.GetComponentsInChildren<Light>()) light.enabled = false;
+        ApplyRivalPaint();
+        rival.power *= .97f;
+        rival.topKph *= speedMultiplier;
+        clone.transform.SetParent(null);
+        Destroy(staging);
+        RestartGrid();
+    }
+
+    private void ApplyRivalPaint()
+    {
+        var playerBody = race.car.transform.Find("Agera Body")?.GetComponent<MeshRenderer>();
+        var rivalBody = rival.transform.Find("Agera Body")?.GetComponent<MeshRenderer>();
+        if (!playerBody || !rivalBody) return;
+
+        Color playerColor = playerBody.sharedMaterial.color;
+        Color chosen = RivalColors[0];
+        float largestDifference = -1f;
+        foreach (Color color in RivalColors)
+        {
+            var delta = new Vector3(color.r - playerColor.r, color.g - playerColor.g, color.b - playerColor.b);
+            if (delta.sqrMagnitude <= largestDifference) continue;
+            largestDifference = delta.sqrMagnitude;
+            chosen = color;
+        }
+
+        Material original = rivalBody.sharedMaterial;
+        var paint = new Material(original) { name = "Rival paint", color = chosen };
+        if (paint.HasProperty("_EmissionColor")) paint.SetColor("_EmissionColor", chosen.linear * .058f);
+        rival.rivalPaint = paint;
+        foreach (var renderer in rival.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            var slots = renderer.sharedMaterials;
+            if (System.Array.IndexOf(slots, original) < 0) continue;
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i] == original) slots[i] = paint;
+            renderer.sharedMaterials = slots;
+        }
+    }
+
+    internal void RestartGrid()
+    {
+        if (!rival) return;
+        race.car.Respawn(0, lateralOffset: -1.65f);
+        rival.Respawn(0, lateralOffset: 1.65f);
+        playerLast = rivalLast = gap = 0;
+        stuck = 0f;
+        rival.SetStartHold(race.WaitingForStart);
+    }
+
+    internal void SetStartHold(bool hold)
+    {
+        if (rival) rival.SetStartHold(hold);
+    }
+
+    private void Update()
+    {
+        var keyboard = Keyboard.current;
+        if (!GameConfig.HasMenuSelection && keyboard?.oKey.wasPressedThisFrame == true &&
+            race.clockSeconds < .1f && race.car.speed < 4f)
+        {
+            opponents = !opponents;
+            if (opponents) Spawn();
+            else if (rival) Destroy(rival.gameObject);
+        }
+        if (!opponents || !rival || race.WaitingForStart) return;
+
+        if (race.complete)
+        {
+            rival.AIInput(0, rival.speed > 5f ? -1f : 0f);
+            return;
+        }
+
+        // Older practice scenes without a countdown still launch when the player drives away.
+        if (!race.HasStarted && race.car.throttle <= .1f) return;
+
+        var road = rival.route.Center;
+        int playerIndex = race.car.route.Nearest(race.car.transform.position);
+        int index = rival.route.Nearest(rival.transform.position);
+        gap += Step(index, rivalLast, road.Length) - Step(playerIndex, playerLast, road.Length);
+        playerLast = playerIndex;
+        rivalLast = index;
+        float speed = rival.speed / 3.6f;
+        int aim = (index + Clamp(RoundToInt(1.6f + speed * .076f), 2, 8)) % road.Length;
+        Vector3 forward = (road[(aim + 1) % road.Length] - road[aim]).normalized;
+        Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+        float lane = 1.55f;
+        float target = Min(52f * speedMultiplier, race.LimitAt((index + 2) % road.Length) * .89f * corneringMultiplier);
+        Vector3 player = rival.transform.InverseTransformPoint(race.car.transform.position);
+        if (player.z > 0 && player.z < 24 && Abs(player.x) < 2.15f)
+        {
+            lane = player.x >= 0 ? -2.6f : 2.6f;
+            if (player.z < 9f) target = Min(target, race.car.speed / 3.6f * .85f);
+        }
+
+        Vector3 local = rival.transform.InverseTransformPoint(road[aim] + right * lane);
+        float steering = Clamp(Atan2(local.x, local.z) * Rad2Deg / (30f / (1f + rival.speed * rival.speed * .000164f)), -1, 1);
+        rival.AIInput(steering, Clamp((target - speed) * .52f * throttleMultiplier, -1, 1));
+        stuck = speed < 1f || local.z < 0 ? stuck + Time.deltaTime : 0f;
+        if (stuck > 3f)
+        {
+            rival.Respawn(index);
+            stuck = 0f;
+        }
+    }
+
+    private static int Step(int index, int previous, int length)
+    {
+        int delta = index - previous;
+        if (delta > length / 2) return delta - length;
+        if (delta < -length / 2) return delta + length;
+        return delta;
+    }
 }

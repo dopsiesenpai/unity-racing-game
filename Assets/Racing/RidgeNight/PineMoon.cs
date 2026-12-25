@@ -4,19 +4,25 @@ using UnityEngine;
 public sealed class PineMoon : MonoBehaviour
 {
     public Light moon;
-    public TokyoRaceRoute route;
+    public RaceRoute route;
     public Mesh bark, needles;
     public Material wood, foliage;
-    private readonly Transform[] trees = new Transform[50];
+    // Preserve the pool when Unity reloads scripts during a race.
+    [SerializeField, HideInInspector] private Transform[] trees = new Transform[50];
     private int previous = -1;
+
+    private void OnEnable()
+    {
+        var sky = RenderSettings.skybox;
+        if (moon && sky && sky.HasProperty("_RidgeMoonDirection"))
+        {
+            Vector3 direction = sky.GetVector("_RidgeMoonDirection");
+            moon.transform.rotation = Quaternion.LookRotation(-direction);
+        }
+    }
 
     private void Start()
     {
-        // Fixed sky bearing chosen from the time-weighted Summit Bends sightlines.
-        Vector3 direction = Quaternion.Euler(-9f, 117f, 0f) * Vector3.forward;
-        moon.transform.rotation = Quaternion.LookRotation(-direction);
-        Shader.SetGlobalVector("_RidgeMoonDirection", direction);
-
         var grove = new GameObject("Shoulder pines");
         for (int i = 0; i < trees.Length; i++)
         {

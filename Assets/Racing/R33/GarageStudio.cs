@@ -2,7 +2,7 @@ using UnityEngine;
 
 public sealed class GarageStudio : MonoBehaviour
 {
-    Transform stage, chassis, wing, clamshell, roof, leftDoor, rightDoor, engineCover;
+    Transform stage, chassis;
     Camera lens, mirror;
     RenderTexture reflection;
     Material floor;
@@ -15,7 +15,7 @@ public sealed class GarageStudio : MonoBehaviour
     Vector3 focus, goalFocus;
     bool orbiting;
     public int view { get; private set; }
-    public bool rotating, inspect;
+    public bool rotating;
     public bool lights { get; private set; } = true;
 
     Transform Child(string label, Transform parent)
@@ -69,7 +69,7 @@ public sealed class GarageStudio : MonoBehaviour
         foreach (var source in car.GetComponentsInChildren<MeshRenderer>(true))
         {
             if (!source.enabled || !source.GetComponent<MeshFilter>()) continue;
-            if (!source.gameObject.activeInHierarchy && source.name != "Wing") continue;
+            if (!source.gameObject.activeInHierarchy) continue;
             Transform parent = chassis;
             Transform relative = car.transform;
             for (int i=0; i<4; i++)
@@ -86,15 +86,18 @@ public sealed class GarageStudio : MonoBehaviour
             renderer.sharedMaterials = source.sharedMaterials;
             switch (source.name)
             {
-                case "Wing": wing = copy; break;
-                case "Roof": roof = copy; break;
-                case "LeftDoor": leftDoor = copy; break;
-                case "RightDoor": rightDoor = copy; break;
-                case "EngineCover": engineCover = copy; break;
-                case "Clamshell": clamshell = copy; break;
                 case "Agera Projectors": projectors = renderer; break;
                 case "Agera Tail Rings": rings = renderer; break;
             }
+        }
+        chassis.localPosition = Vector3.up * (car.rideHeight - .006f);
+        for (int i = 0; i < hubs.Length; i++)
+        {
+            var hub = hubs[i];
+            Vector3 position = hub.localPosition;
+            position.y = (i < 2 ? .336f : .35f) - car.rideHeight;
+            hub.localPosition = position;
+            hub.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sign(position.x) * car.camber);
         }
         void Softbox(Vector3 at, Color tint, float intensity)
         {
@@ -145,20 +148,9 @@ public sealed class GarageStudio : MonoBehaviour
         if (index == 5) goalFocus = new Vector3(-.87f,.34f,1.36f);
     }
 
-    public void Sync(R33Garage.Tune tune, Transform blade)
+    public void SetWheelWidth(float width)
     {
-        wing.gameObject.SetActive(tune.wing);
-        wing.localRotation = Quaternion.Euler(-90,0,0)*blade.localRotation;
-        wing.localPosition = Quaternion.Euler(-90,0,0)*blade.localPosition;
-        chassis.localPosition = Vector3.up*(tune.ride-.006f);
-        for (int i=0; i<4; i++)
-        {
-            var p = hubs[i].localPosition;
-            p.y = (i<2?.336f:.35f)-tune.ride;
-            hubs[i].localPosition = p;
-            hubs[i].localRotation = Quaternion.Euler(0,0,Mathf.Sign(p.x)*tune.camber);
-            wheels[i].localScale = new Vector3(tune.width,1,1);
-        }
+        foreach (var wheel in wheels) wheel.localScale = new Vector3(width, 1f, 1f);
     }
 
     public void HandleOrbit(Event e)
@@ -190,26 +182,6 @@ public sealed class GarageStudio : MonoBehaviour
         pitch = Mathf.Lerp(pitch,goalPitch,t);
         distance = Mathf.Lerp(distance,goalDistance,t);
         focus = Vector3.Lerp(focus,goalFocus,t);
-        // Panels are authored in the body mesh's Z-up frame. Keep their hinge points fixed.
-        void Hinge(Transform panel, Vector3 pivot, Quaternion rotation)
-        {
-            var rest = Quaternion.Euler(-90,0,0);
-            panel.localRotation = Quaternion.Slerp(panel.localRotation, rotation * rest,t);
-            panel.localPosition = pivot - panel.localRotation * (Quaternion.Inverse(rest) * pivot);
-        }
-        float lift = inspect ? 1 : 0;
-        void LiftDoor(Transform door, float side)
-        {
-            Hinge(door, new Vector3(.94f*side,.49f,.53f),Quaternion.Euler(65*lift,-25*side*lift,0));
-        }
-        LiftDoor(leftDoor,-1);
-        LiftDoor(rightDoor,1);
-        Hinge(engineCover,new Vector3(0,.78f,-1.88f),Quaternion.Euler(-39*lift,0,0));
-        var pivot = new Vector3(0,.55f,2.13f);
-        clamshell.localRotation = Quaternion.Slerp(clamshell.localRotation,
-            Quaternion.Euler(inspect?-52:-90,0,0),t);
-        clamshell.localPosition = pivot - clamshell.localRotation * new Vector3(0,-2.13f,.55f);
-        roof.localPosition = Vector3.Lerp(roof.localPosition,inspect?Vector3.up*.46f:Vector3.zero,t);
         Pose();
     }
 
@@ -219,8 +191,7 @@ public sealed class GarageStudio : MonoBehaviour
         lens.pixelRect = new Rect(0,Screen.height-height,Screen.width,height);
         var direction = Quaternion.Euler(-pitch,yaw,0)*Vector3.forward;
         float framing = Mathf.Max(1,1.79f/lens.aspect);
-        float clearance = inspect && view != 5 ? 1.12f : 1;
-        lens.transform.localPosition = focus + direction*distance*framing*clearance;
+        lens.transform.localPosition = focus + direction*distance*framing;
         lens.transform.LookAt(stage.position+focus);
         mirror.aspect = lens.aspect;
         mirror.transform.localPosition = Vector3.Scale(lens.transform.localPosition,new Vector3(1,-1,1));
@@ -234,7 +205,7 @@ public sealed class GarageStudio : MonoBehaviour
         if (stage) { stage.gameObject.SetActive(false); Destroy(stage.gameObject); }
         if (reflection)
         {
-            mirror.targetTexture = null;
+            if (mirror) mirror.targetTexture = null;
             reflection.Release();
             Destroy(reflection);
         }

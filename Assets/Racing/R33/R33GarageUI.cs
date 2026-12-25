@@ -10,7 +10,7 @@ public partial class R33Garage
     static readonly Color Edge = new(.29f,.25f,.29f);
     static readonly Color[] Palette = { new(.055f,.06f,.08f), new(.6f,.61f,.65f), new(.73f,.45f,.21f),
         new(.26f,.27f,.31f), new(.96f,.95f,.91f), new(.92f,.05f,.13f), new(1,.59f,.07f),new(.6f,.86f,.15f) };
-    static readonly string[] Tabs = {"EXTERIOR","WHEELS","AERO","STANCE","PERFORMANCE"};
+    static readonly string[] Tabs = {"EXTERIOR","WHEELS"};
     static readonly string[] Views = {"HERO  3/4","FRONT","REAR","SIDE","TOP","WHEEL"};
     static readonly string[] Finishes = {"OEM","METAL","GLOSS","MATTE","SATIN"};
     int tab, picker = -1;
@@ -52,7 +52,7 @@ public partial class R33Garage
     {
         tab = index;
         picker = -1;
-        studio.Select(index switch { 1=>5,2=>2,3=>3,_=>0 });
+        studio.Select(index == 1 ? 5 : 0);
     }
 
     void Undo()
@@ -198,41 +198,8 @@ public partial class R33Garage
                 t.brakes=Swatches(435,y,2,"CALIPERS",t.brakes,Palette);
                 t.width=Slider(856,y+20,"WHEEL WIDTH",t.width,.88f,1.12f," x");
                 break;
-            case 2:
-                if(Button(new Rect(42,y+12,252,38),t.wing?"REAR WING   /   ON":"REAR WING   /   OFF",t.wing)) t.wing=!t.wing;
-                if(t.wing) t.angle=Slider(386,y+12,"BLADE ANGLE",t.angle,-10,20,"°",1);
-                if(Button(new Rect(857,y+12,335,38),studio.inspect?"CLOSE PANELS":"INSPECT   /   OPEN PANELS",studio.inspect))
-                {
-                    studio.inspect=!studio.inspect;
-                    studio.Select(studio.inspect?0:2);
-                }
-                Text(new Rect(42,y+68,850,24),"Doors, hood, roof and engine cover    /    Preview only",13,Muted);
-                break;
-            case 3:
-                t.ride=Slider(42,y+15,"RIDE HEIGHT",t.ride,-.035f,.055f," m",3);
-                t.camber=Slider(456,y+15,"CAMBER",t.camber,0,5,"°",1);
-                t.spring=Slider(870,y+15,"SPRING RATE",t.spring,28500,53000," N/m",0);
-                break;
-            case 4:
-                t.power=Slider(42,y+15,"TORQUE",t.power,.8f,1.65f," x");
-                t.grip=Slider(456,y+15,"TYRE GRIP",t.grip,.82f,1.55f," x");
-                t.awd=Slider(870,y+15,"FRONT TORQUE",t.awd,.1f,.6f,"");
-                Meter(42,y+67,Mathf.InverseLerp(.8f,1.65f,t.power));
-                Meter(456,y+67,Mathf.InverseLerp(.82f,1.55f,t.grip));
-                Meter(870,y+67,Mathf.InverseLerp(.1f,.6f,t.awd));
-                break;
         }
         Change(t);
-    }
-
-    void Meter(float x,float y,float amount)
-    {
-        for(int i=0;i<34;i++)
-        {
-            float f=i/33f;
-            var color=f<.5f?Color.Lerp(new Color(.16f,1,.42f),Color.yellow,2*f):Color.Lerp(Color.yellow,Red,2*f-1);
-            Fill(new Rect(x+i*10,y,7,13),i<amount*34?color:Edge);
-        }
     }
 
     void OnGUI()
@@ -281,7 +248,7 @@ public partial class R33Garage
         if(Button(new Rect(197,footer,104,32),"UNDO")) Undo();
         GUI.enabled=true;
         bool cancel=Button(new Rect(875,footer,143,32),"CANCEL   [ESC]");
-        bool save=Button(new Rect(1028,footer,210,32),"SAVE & DRIVE   [G]",true,true);
+        bool save=Button(new Rect(1028,footer,210,32),"SAVE & CLOSE",true,true);
         GUI.matrix=previous;
         if(save || cancel) Exit(save);
     }

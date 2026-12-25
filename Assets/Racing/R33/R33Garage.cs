@@ -14,8 +14,7 @@ public partial class R33Garage : MonoBehaviour
     {
         public Color body, rim, brakes;
         public int finish;
-        public bool wing;
-        public float angle, width, ride, camber, spring, awd, power, grip;
+        public float width;
     }
 
     const string Prefix = "R33.tune.";
@@ -24,9 +23,8 @@ public partial class R33Garage : MonoBehaviour
     Tune factory, saved, draft;
     readonly Stack<Tune> undo = new();
     Material paint, rims, brakes;
-    Transform blade;
     MeshRenderer body;
-    readonly List<Material> owned = new();
+    [SerializeField, HideInInspector] List<Material> owned = new();
     bool open;
     float previousScale;
     bool previousPause, previousVisible;
@@ -44,7 +42,11 @@ public partial class R33Garage : MonoBehaviour
     void Start()
     {
         drive = GetComponent<R33Drive>();
-        if (drive.ai) { enabled = false; return; }
+        if (drive.ai)
+        {
+            enabled = false;
+            return;
+        }
         body = transform.Find("Agera Body")?.GetComponent<MeshRenderer>();
         if (!body)
         {
@@ -58,13 +60,12 @@ public partial class R33Garage : MonoBehaviour
         paint = slots[0] = Instance(slots[0]);
         body.sharedMaterials = slots;
         body.GetComponent<MeshFilter>().sharedMesh = Resources.Load<Mesh>("AgeraShell");
-        Transform Panel(string part, params Material[] materials)
+        void Panel(string part, params Material[] materials)
         {
             var obj = new GameObject(part, typeof(MeshFilter), typeof(MeshRenderer));
             obj.transform.SetParent(body.transform, false);
             obj.GetComponent<MeshFilter>().sharedMesh = Resources.Load<Mesh>("Agera" + part);
             obj.GetComponent<MeshRenderer>().sharedMaterials = materials;
-            return obj.transform;
         }
         Panel("Clamshell", paint);
         Panel("Roof", paint);
@@ -72,7 +73,7 @@ public partial class R33Garage : MonoBehaviour
         Panel("LeftDoor", paint, slots[1], slots[2], slots[5]);
         Panel("RightDoor", paint, slots[1], slots[2], slots[5]);
         Panel("EngineCover", paint);
-        blade = Panel("Wing", slots[1]);
+        Panel("Wing", slots[1]);
         for (int i = 0; i < drive.hubs.Length; i++)
         {
             var wheel = drive.spins[i].GetComponentsInChildren<MeshRenderer>()
@@ -100,9 +101,7 @@ public partial class R33Garage : MonoBehaviour
         originalMetal = paint.GetFloat("_Metallic");
         originalGloss = paint.GetFloat("_Smoothness");
         factory = new Tune {
-            body = paint.color, rim = rims.color, brakes = brakes.color, wing = true, width = 1,
-            ride = drive.rideHeight, camber = drive.camber, spring = drive.spring,
-            awd = drive.frontShare, power = drive.power, grip = drive.grip
+            body = paint.color, rim = rims.color, brakes = brakes.color, width = 1f
         };
         saved = ReadTune();
         draft = saved;
@@ -116,8 +115,7 @@ public partial class R33Garage : MonoBehaviour
             try
             {
                 var loaded = JsonUtility.FromJson<Tune>(PlayerPrefs.GetString(Profile));
-                if (loaded.width < .88f || loaded.width > 1.12f || loaded.spring <= 0 ||
-                    loaded.power <= 0 || loaded.grip <= 0) return factory;
+                loaded.width = ValidWidth(loaded.width);
                 return loaded;
             }
             catch (System.ArgumentException) { return factory; }
@@ -130,17 +128,11 @@ public partial class R33Garage : MonoBehaviour
         }
         tune.body = Legacy("color", tune.body);
         tune.rim = Legacy("rim", tune.rim);
-        tune.wing = PlayerPrefs.GetInt(Prefix + "show", 1) != 0;
-        tune.angle = PlayerPrefs.GetFloat(Prefix + "wing", 0);
-        tune.width = PlayerPrefs.GetFloat(Prefix + "width", 1);
-        tune.ride = PlayerPrefs.GetFloat(Prefix + "ride", tune.ride);
-        tune.camber = PlayerPrefs.GetFloat(Prefix + "camber", tune.camber);
-        tune.spring = PlayerPrefs.GetFloat(Prefix + "spring", tune.spring);
-        tune.awd = PlayerPrefs.GetFloat(Prefix + "awd", tune.awd);
-        tune.power = PlayerPrefs.GetFloat(Prefix + "power", tune.power);
-        tune.grip = PlayerPrefs.GetFloat(Prefix + "grip", tune.grip);
+        tune.width = ValidWidth(PlayerPrefs.GetFloat(Prefix + "width", 1f));
         return tune;
     }
+
+    static float ValidWidth(float width) => width >= .88f && width <= 1.12f ? width : 1f;
 
     static void Coat(Material material, Color tint)
     {
@@ -160,30 +152,19 @@ public partial class R33Garage : MonoBehaviour
         };
         paint.SetFloat("_Metallic", metal);
         paint.SetFloat("_Smoothness", gloss);
-        if (blade)
-        {
-            blade.gameObject.SetActive(tune.wing);
-            var pivot = new Vector3(0, 2.02f, 1);
-            blade.localRotation = Quaternion.AngleAxis(tune.angle, Vector3.right);
-            blade.localPosition = pivot - blade.localRotation * pivot;
-        }
         foreach (var spin in drive.spins) spin.localScale = new Vector3(tune.width,1,1);
-        drive.rideHeight = tune.ride;
-        drive.camber = tune.camber;
-        drive.spring = tune.spring;
-        drive.frontShare = tune.awd;
-        drive.power = tune.power;
-        drive.grip = tune.grip;
-        if (open && studio) studio.Sync(tune, blade);
+        if (open && studio) studio.SetWheelWidth(tune.width);
     }
 
     float originalMetal, originalGloss;
 
-    void Enter()
+    internal bool IsOpen => open;
+
+    internal bool TryOpen()
     {
-        if (open || drive.speed >= 4 || Time.timeScale <= 0 || !body) return;
+        if (open || Time.timeScale <= 0 || !body) return false;
         var camera = Camera.main;
-        if (!camera) return;
+        if (!camera) return false;
         draft = saved;
         undo.Clear();
         previousScale = Time.timeScale;
@@ -203,12 +184,13 @@ public partial class R33Garage : MonoBehaviour
             Cursor.visible = true;
             studio = gameObject.AddComponent<GarageStudio>();
             studio.Build(drive);
-            studio.Sync(draft, blade);
+            studio.SetWheelWidth(draft.width);
             tab = 0;
             picker = -1;
             editing = false;
         }
         catch { Exit(false); throw; }
+        return true;
     }
 
     void Exit(bool commit)
@@ -240,21 +222,19 @@ public partial class R33Garage : MonoBehaviour
             if (picker >= 0) picker = -1;
             else Exit(false);
         }
-        else if (keys.gKey.wasPressedThisFrame && picker < 0)
-        {
-            if (open) Exit(true);
-            else Enter();
-        }
         else if (open && keys.ctrlKey.isPressed && keys.zKey.wasPressedThisFrame) Undo();
     }
 
-    void OnDisable() => Exit(false);
+    void OnDisable()
+    {
+        Exit(false);
+        type = null;
+    }
 
     void OnDestroy()
     {
         foreach (var material in owned) Destroy(material);
         if (wheelTexture) Destroy(wheelTexture);
-
     }
 }
 

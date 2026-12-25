@@ -9,7 +9,7 @@ public sealed class CircuitCar : MonoBehaviour
     [SerializeField, Min(1f)] private float brakeStrength = 26f;
     [SerializeField, Min(1f)] private float steeringRate = 86f;
 
-    [SerializeField] private TokyoRaceRoute recoveryRoute;
+    [SerializeField] private RaceRoute recoveryRoute;
     private Rigidbody body;
     private Vector3 spawnPosition;
     private Quaternion spawnRotation;

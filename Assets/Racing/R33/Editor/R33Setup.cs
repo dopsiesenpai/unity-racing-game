@@ -17,7 +17,7 @@ public static class R33Setup{
   var bc=g.GetComponent<BoxCollider>();bc.size=new(1.723f,.59f,4.53f);bc.center=new(0,.496f,0);
   var roof=g.AddComponent<BoxCollider>();roof.size=new(1.33f,.53f,1.93f);roof.center=new(0,1.02f,-.253f);roof.sharedMaterial=bc.sharedMaterial;
   foreach(var l in g.GetComponentsInChildren<Light>()){l.transform.localPosition=new(Mathf.Sign(l.transform.localPosition.x)*.61f,.71f,2.32f);}
-  var car=g.AddComponent<R33Drive>();car.route=AssetDatabase.LoadAssetAtPath<TokyoRaceRoute>("Assets/Racing/RidgeBase/ForestRoute.asset");
+  var car=g.AddComponent<R33Drive>();car.route=AssetDatabase.LoadAssetAtPath<RaceRoute>("Assets/Racing/RidgeBase/ForestRoute.asset");
   foreach(var f in typeof(R33Drive).GetFields())if(f.FieldType==typeof(AudioClip))f.SetValue(car,AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Racing/Audio/"+f.Name+".wav"));
   var model=Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(dir+"BCNR33.fbx"),t,false);model.name="Bodywork";
   Transform Find(string s)=>model.GetComponentsInChildren<Transform>().First(x=>x.name==s);

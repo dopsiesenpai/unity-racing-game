@@ -17083,7 +17083,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ab53879c6044cd349a883e1c8398e2ba, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TokyoCityStreaming
+  m_EditorClassIdentifier: Assembly-CSharp::RidgeStreaming
   player: {fileID: 160295011}
   route: {fileID: 11400000, guid: 0a53df04e64559847ae047ab8d0cbe69, type: 2}
   sectorPaths:
