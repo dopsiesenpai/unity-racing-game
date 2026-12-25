@@ -14,17 +14,20 @@ public sealed class MainMenuController : MonoBehaviour
     [SerializeField] private CanvasGroup landing;
     [SerializeField] private CanvasGroup modes;
     [SerializeField] private CanvasGroup difficulty;
+    [SerializeField] private CanvasGroup controls;
     [SerializeField] private Button enterButton;
     [SerializeField] private Button firstMode;
     [SerializeField] private Button vsAiButton;
     [SerializeField] private Button firstDifficulty;
+    [SerializeField] private Button controlsButton;
+    [SerializeField] private Button controlsBack;
     [SerializeField] private TMP_Text status;
     [SerializeField] private R33Garage garage;
     [SerializeField] private AudioSource uiAudio;
     [SerializeField] private AudioClip hoverClip;
     [SerializeField] private AudioClip clickClip;
 
-    private enum Screen { Landing, Modes, Difficulty }
+    private enum Screen { Landing, Modes, Difficulty, Controls }
     private Screen screen;
     private Coroutine transition;
     private bool loading;
@@ -37,6 +40,7 @@ public sealed class MainMenuController : MonoBehaviour
         SetVisible(landing, true);
         SetVisible(modes, false);
         SetVisible(difficulty, false);
+        SetVisible(controls, false);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
@@ -56,12 +60,15 @@ public sealed class MainMenuController : MonoBehaviour
 
         if (!loading && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
         {
-            if (screen == Screen.Difficulty) BackToModes();
+            if (screen == Screen.Controls) CloseControls();
+            else if (screen == Screen.Difficulty) BackToModes();
             else if (screen == Screen.Modes) GoTo(Screen.Landing, enterButton);
         }
     }
 
     public void Enter() => GoTo(Screen.Modes, firstMode);
+    public void ShowControls() => GoTo(Screen.Controls, controlsBack);
+    public void CloseControls() => GoTo(Screen.Landing, controlsButton);
     public void ShowDifficulty() => GoTo(Screen.Difficulty, firstDifficulty);
     public void BackToModes() => GoTo(Screen.Modes, vsAiButton);
 
@@ -125,9 +132,10 @@ public sealed class MainMenuController : MonoBehaviour
 
     private IEnumerator Animate(Button focus)
     {
-        CanvasGroup[] panels = { landing, modes, difficulty };
-        float[] starts = { landing.alpha, modes.alpha, difficulty.alpha };
-        bool[] visible = { screen == Screen.Landing, screen != Screen.Landing, screen == Screen.Difficulty };
+        CanvasGroup[] panels = { landing, modes, difficulty, controls };
+        float[] starts = { landing.alpha, modes.alpha, difficulty.alpha, controls.alpha };
+        bool[] visible = { screen == Screen.Landing, screen is Screen.Modes or Screen.Difficulty,
+            screen == Screen.Difficulty, screen == Screen.Controls };
         EventSystem.current?.SetSelectedGameObject(null);
         for (int i = 0; i < panels.Length; i++)
         {
